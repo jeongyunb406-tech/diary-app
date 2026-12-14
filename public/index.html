@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>나의 일기장</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>나의 일기장</h1>
+      <p>오늘의 기록을 남기고 관리해 보세요.</p>
+    </header>
+
+    <!-- 일기 작성 / 수정 폼 -->
+    <section class="form-section">
+      <h2 id="form-title">새 일기 쓰기</h2>
+      <form id="diary-form">
+        <input type="hidden" id="diary-id" />
+        <input type="text" id="title" placeholder="제목을 입력하세요" required />
+        <textarea id="content" rows="5" placeholder="오늘 어떤 일이 있었나요?" required></textarea>
+        <div class="form-buttons">
+          <button type="submit" id="submit-btn">저장하기</button>
+          <button type="button" id="cancel-btn" class="secondary hidden">취소</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 일기 리스트 -->
+    <section class="list-section">
+      <h2>일기 목록</h2>
+      <div id="diary-list" class="diary-list"></div>
+    </section>
+  </div>
+
+  <script>
+    const form = document.getElementById('diary-form');
+    const formTitle = document.getElementById('form-title');
+    const diaryIdInput = document.getElementById('diary-id');
+    const titleInput = document.getElementById('title');
+    const contentInput = document.getElementById('content');
+    const submitBtn = document.getElementById('submit-btn');
+    const cancelBtn = document.getElementById('cancel-btn');
+    const diaryListEl = document.getElementById('diary-list');
+
+    // 1. 일기 리스트 불러오기 (Read)
+    async function fetchDiaries() {
+      const res = await fetch('/api/diaries');
+      const diaries = await res.json();
+
+      if (!Array.isArray(diaries) || diaries.length === 0) {
+        diaryListEl.innerHTML = '<p class="empty">작성된 일기가 없습니다. 첫 일기를 써 보세요!</p>';
+        return;
+      }
+
+      diaryListEl.innerHTML = diaries
+        .map((diary) => {
+          const date = new Date(diary.createdAt).toLocaleString('ko-KR');
+          return `
+            <article class="diary-card">
+              <div class="diary-header">
+                <h3>${escapeHtml(diary.title)}</h3>
+                <span class="date">${date}</span>
+              </div>
+              <p class="diary-content">${escapeHtml(diary.content)}</p>
+              <div class="card-actions">
+                <button type="button" class="edit-btn" onclick="startEdit('${diary._id}', ${JSON.stringify(diary.title)}, ${JSON.stringify(diary.content)})">수정</button>
+                <button type="button" class="delete-btn" onclick="deleteDiary('${diary._id}')">삭제</button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    // 2. 일기 작성 및 수정 제출 (Create / Update)
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = diaryIdInput.value;
+      const title = titleInput.value.trim();
+      const content = contentInput.value.trim();
+
+      if (!title || !content) return;
+
+      if (id) {
+        await fetch(`/api/diaries/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, content }),
+        });
+      } else {
+        await fetch('/api/diaries', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, content }),
+        });
+      }
+
+      resetForm();
+      fetchDiaries();
+    });
+
+    // 수정 모드 진입
+    function startEdit(id, title, content) {
+      diaryIdInput.value = id;
+      titleInput.value = title;
+      contentInput.value = content;
+      formTitle.textContent = '일기 수정하기';
+      submitBtn.textContent = '수정 완료';
+      cancelBtn.classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    cancelBtn.addEventListener('click', resetForm);
+
+    function resetForm() {
+      diaryIdInput.value = '';
+      form.reset();
+      formTitle.textContent = '새 일기 쓰기';
+      submitBtn.textContent = '저장하기';
+      cancelBtn.classList.add('hidden');
+    }
+
+    // 3. 일기 삭제 (Delete)
+    async function deleteDiary(id) {
+      if (!confirm('정말 이 일기를 삭제할까요?')) return;
+      await fetch(`/api/diaries/${id}`, { method: 'DELETE' });
+      if (diaryIdInput.value === id) resetForm();
+      fetchDiaries();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    fetchDiaries();
+  </script>
+</body>
+</html>
