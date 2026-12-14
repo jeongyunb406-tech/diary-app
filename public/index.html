@@ -44,28 +44,33 @@
     const cancelBtn = document.getElementById('cancel-btn');
     const diaryListEl = document.getElementById('diary-list');
 
+    let diariesData = [];
+
     // 1. 일기 리스트 불러오기 (Read)
     async function fetchDiaries() {
       const res = await fetch('/api/diaries');
       const diaries = await res.json();
 
       if (!Array.isArray(diaries) || diaries.length === 0) {
+        diariesData = [];
         diaryListEl.innerHTML = '<p class="empty">작성된 일기가 없습니다. 첫 일기를 써 보세요!</p>';
         return;
       }
 
+      diariesData = diaries;
+
       diaryListEl.innerHTML = diaries
         .map((diary) => {
-          const date = new Date(diary.createdAt).toLocaleString('ko-KR');
+          const date = diary.createdAt ? new Date(diary.createdAt).toLocaleString('ko-KR') : '';
           return `
             <article class="diary-card">
               <div class="diary-header">
                 <h3>${escapeHtml(diary.title)}</h3>
-                <span class="date">${date}</span>
+                <span class="date">${escapeHtml(date)}</span>
               </div>
               <p class="diary-content">${escapeHtml(diary.content)}</p>
               <div class="card-actions">
-                <button type="button" class="edit-btn" onclick="startEdit('${diary._id}', ${JSON.stringify(diary.title)}, ${JSON.stringify(diary.content)})">수정</button>
+                <button type="button" class="edit-btn" onclick="startEdit('${diary._id}')">수정</button>
                 <button type="button" class="delete-btn" onclick="deleteDiary('${diary._id}')">삭제</button>
               </div>
             </article>
@@ -83,18 +88,21 @@
 
       if (!title || !content) return;
 
-      if (id) {
-        await fetch(`/api/diaries/${id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title, content }),
-        });
-      } else {
-        await fetch('/api/diaries', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title, content }),
-        });
+      const res = id
+        ? await fetch(`/api/diaries/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, content }),
+          })
+        : await fetch('/api/diaries', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, content }),
+          });
+
+      if (!res.ok) {
+        alert('저장 또는 수정에 실패했습니다.');
+        return;
       }
 
       resetForm();
@@ -102,10 +110,13 @@
     });
 
     // 수정 모드 진입
-    function startEdit(id, title, content) {
-      diaryIdInput.value = id;
-      titleInput.value = title;
-      contentInput.value = content;
+    function startEdit(id) {
+      const target = diariesData.find((item) => String(item._id) === String(id));
+      if (!target) return;
+
+      diaryIdInput.value = target._id;
+      titleInput.value = target.title;
+      contentInput.value = target.content;
       formTitle.textContent = '일기 수정하기';
       submitBtn.textContent = '수정 완료';
       cancelBtn.classList.remove('hidden');
@@ -125,7 +136,11 @@
     // 3. 일기 삭제 (Delete)
     async function deleteDiary(id) {
       if (!confirm('정말 이 일기를 삭제할까요?')) return;
-      await fetch(`/api/diaries/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/diaries/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        alert('삭제에 실패했습니다.');
+        return;
+      }
       if (diaryIdInput.value === id) resetForm();
       fetchDiaries();
     }
